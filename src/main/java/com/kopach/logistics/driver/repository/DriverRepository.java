@@ -17,4 +17,7 @@ public interface DriverRepository extends JpaRepository<Driver, Long> {
     Optional<Driver> findFirstByStatus(DriverStatus status);
 
     List<Driver> findAllByStatus(DriverStatus status);
+
+    // user_id уникален (V2): у пользователя core не больше одного водителя
+    Optional<Driver> findByUserId(Long userId);
 }

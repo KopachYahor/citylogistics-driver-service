@@ -1,15 +1,21 @@
 package com.kopach.logistics.driver;
 
+import com.kopach.logistics.driver.config.InternalApiKeyFilter;
+import com.kopach.logistics.driver.repository.DriverRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.testcontainers.containers.PostgreSQLContainer;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -37,8 +43,31 @@ class DriverServiceApplicationTests {
     @Autowired
     private MockMvc mockMvc;
 
+    @Autowired
+    private DriverRepository driverRepository;
+
     @Test
     void contextLoads() {
+    }
+
+    // Повтор от core после таймаута: тот же водитель, второй строки в базе нет
+    @Test
+    void createDriver_twiceWithSameUserId_shouldReturn201Then200() throws Exception {
+        createDriver().andExpect(status().isCreated());
+        Long id = driverRepository.findByUserId(10L).orElseThrow().getId();
+
+        createDriver()
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(id))
+                .andExpect(jsonPath("$.userId").value(10));
+        assertThat(driverRepository.count()).isEqualTo(1);
+    }
+
+    private ResultActions createDriver() throws Exception {
+        return mockMvc.perform(post("/api/drivers")
+                .header(InternalApiKeyFilter.HEADER, "test-internal-key")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"userId\":10,\"name\":\"Ivan\",\"phone\":\"+375291112233\"}"));
     }
 
     // health вне /api/**, поэтому доступен без X-Internal-Api-Key
