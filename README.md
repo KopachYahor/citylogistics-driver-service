@@ -30,7 +30,7 @@ Flyway (V1–V3), JUnit 5, Mockito, Testcontainers. Своя база `drivers` 
 | `GET /api/drivers` | Все водители |
 | `GET /api/drivers/available` | Свободные водители |
 | `GET /api/drivers/{id}` | Водитель по id |
-| `POST /api/drivers` | Создать водителя (ответ `201`): `userId`, `name`, `phone` |
+| `POST /api/drivers` | Создать водителя: `userId`, `name`, `phone`. Новый — `201`, с таким `userId` уже есть — `200` с ним же |
 
 Каждый запрос должен нести заголовок `X-Internal-Api-Key` с общим ключом
 (`InternalApiKeyFilter`), иначе ответ `401 {"error":"Unauthorized"}`. Ключ задаётся
@@ -45,6 +45,10 @@ curl localhost:8082/api/drivers -H "X-Internal-Api-Key: <общий_ключ>"
 
 ## Ключевые решения
 
+- **Идемпотентное создание водителя.** core повторяет `POST /api/drivers`, если не дождался ответа.
+  Поэтому сервис сначала ищет водителя по `userId` и возвращает его. Если первый запрос и повтор
+  выполняются одновременно, второго остановит уникальный индекс `idx_drivers_user_id`, и сервис
+  вернёт того, кто успел сохраниться.
 - **Идемпотентность назначения.** Kafka доставляет «хотя бы один раз», а core повторяет
   `order.created` для заказов, которые долго в `NEW`. Поэтому `OrderCreatedListener` сначала ищет
   назначение заказа (`findByOrderId`). Повтор события не создаёт второе назначение, а уже
@@ -100,7 +104,8 @@ curl localhost:8082/api/drivers -H "X-Internal-Api-Key: <общий_ключ>"
 Нужен запущенный Docker. Тест запуска приложения поднимает временную PostgreSQL
 (Testcontainers) и проверяет миграции и соответствие сущностей схеме. Слушатели Kafka
 покрыты unit-тестами на Mockito (`OrderCreatedListenerTest`, `OrderStatusChangedListenerTest`),
-защита REST — тестом на MockMvc (`DriverControllerApiKeyTest`).
+защита REST и создание водителя — тестами на MockMvc (`DriverControllerApiKeyTest`,
+`DriverControllerCreateTest`).
 Рабочая база на 5433 не используется, `INTERNAL_API_KEY` для тестов не нужен.
 
 ## Известные ограничения
